@@ -17,24 +17,25 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}
 #stage{position:fixed;left:0;top:0;transform-origin:0 0;display:none}
 #cv{position:absolute;left:0;top:0}
-#top{position:absolute;left:0;right:0;top:0;height:66px;background:rgba(0,0,0,.45);
-  display:flex;align-items:center;justify-content:center;gap:22px;padding-right:70px;padding-left:10px;box-sizing:border-box}
-.val{display:flex;flex-direction:column;align-items:center;line-height:1}
-.lab{font-size:12px;opacity:.8;margin-bottom:3px}
-#vA{font-size:38px;font-weight:700}
-#vB{font-size:30px;font-weight:700;color:#7dffb0}
-#end{position:absolute;right:8px;top:9px;width:auto;flex:none;padding:10px 12px;background:#c62828;font-size:17px}
-#bottom{position:absolute;left:0;right:0;bottom:0;padding:6px;box-sizing:border-box;background:rgba(0,0,0,.35);
-  display:flex;flex-direction:column;gap:6px}
-.row{display:flex;gap:6px}
-button{flex:1;border:0;border-radius:10px;background:#3a3a3a;color:#fff;font-size:18px;font-weight:700;padding:13px 0;font-family:inherit}
+#top{position:absolute;left:0;right:0;top:0;height:38px;background:rgba(0,0,0,.4);
+  display:flex;align-items:center;justify-content:center;gap:18px;padding-right:60px;padding-left:10px;box-sizing:border-box}
+#vA{font-size:26px;font-weight:700;line-height:1}
+#vB{font-size:22px;font-weight:700;color:#7dffb0;line-height:1}
+#end{position:absolute;right:5px;top:4px;width:auto;flex:none;padding:5px 9px;background:#c62828;font-size:14px;border-radius:7px}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:4px;box-sizing:border-box;background:rgba(0,0,0,.3);
+  display:flex;flex-direction:column;gap:4px}
+#bottom.one{flex-direction:row}
+#bottom.one .row{flex:1}
+#bottom.one #adj{flex:1.4}
+.row{display:flex;gap:4px}
+button{flex:1;border:0;border-radius:8px;background:rgba(58,58,58,.85);color:#fff;font-size:14px;font-weight:700;padding:7px 0;font-family:inherit}
 button.on{background:#1e88e5}
 #toTarget{background:#2e7d32}
-#bval{flex:1.5;background:#111;font-size:19px}
+#bval{flex:1.5;background:rgba(17,17,17,.85);font-size:14px}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;box-sizing:border-box}
 #start h1{margin:0;font-size:34px}
 #start p{margin:0;opacity:.85;line-height:1.7;font-size:16px}
-#go{flex:none;width:220px;padding:16px 0;font-size:22px;background:#1e88e5}
+#go{flex:none;width:220px;padding:16px 0;font-size:22px;background:#1e88e5;border-radius:10px}
 </style>
 </head>
 <body>
@@ -49,8 +50,8 @@ button.on{background:#1e88e5}
 <div id="stage">
   <canvas id="cv"></canvas>
   <div id="top">
-    <div class="val"><span class="lab">角度</span><span id="vA">0.0°</span></div>
-    <div class="val"><span class="lab">傾き</span><span id="vB">0.0°</span></div>
+    <span id="vA">0.0°</span>
+    <span id="vB">0.0°</span>
     <button id="end">✕ 終了</button>
   </div>
   <div id="bottom">
@@ -102,7 +103,7 @@ function AFromTheta(t){
 function fmt(v){ v = r1(v); if (Math.abs(v) < 0.05) v = 0; return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '°'; }
 
 function pivot(){
-  const topH = 66, botH = $('bottom').offsetHeight;
+  const topH = 38, botH = $('bottom').offsetHeight;
   const free = H - topH - botH;
   return { x: W / 2, y: topH + free * (land ? 0.5 : 0.72) };
 }
@@ -121,6 +122,7 @@ function layout(){
   else if (rot === 90){ W = VH; H = VW; stage.style.transform = `translate(${VW}px,0) rotate(90deg)`; }
   else { W = VH; H = VW; stage.style.transform = `translate(0,${VH}px) rotate(-90deg)`; }
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  $('bottom').classList.toggle('one', land);
   const dpr = window.devicePixelRatio || 1;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
