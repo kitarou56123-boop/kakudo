@@ -34,6 +34,7 @@ button.on{background:#1e88e5}
 #bval{flex:1.5;background:rgba(17,17,17,.85);font-size:14px}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;box-sizing:border-box}
 #start h1{margin:0;font-size:34px}
+#start .by{margin:-10px 0 6px;font-size:13px;letter-spacing:.12em;opacity:.55;font-style:italic}
 #start p{margin:0;opacity:.85;line-height:1.7;font-size:16px}
 #go{flex:none;width:220px;padding:16px 0;font-size:22px;background:#1e88e5;border-radius:10px}
 </style>
@@ -43,7 +44,8 @@ button.on{background:#1e88e5}
 
 <div id="start">
   <h1>角度計</h1>
-  <p>カメラを測りたい対象物に向けて、<br>線を重ねて角度を測ります。<br>横向きにすると膝の角度測定用になります。</p>
+  <div class="by">presented by ossan</div>
+  <p>カメラを測りたい対象物に向けて、<br>線を重ねて角度を測ります。<br>横向きでも計測できます。</p>
   <button id="go">はじめる</button>
 </div>
 
@@ -253,7 +255,9 @@ $('end').onclick = () => {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; try { wakeLock && wakeLock.release(); } catch(_){}
   window.removeEventListener('devicemotion', onMotion);
-  stage.style.display = 'none'; video.style.display = 'none'; $('start').style.display = 'flex';
+  stage.style.display = 'none'; video.style.display = 'none';
+  window.close();                       // アプリを閉じる
+  setTimeout(() => { $('start').style.display = 'flex'; }, 400);  // 閉じられなかった時だけ最初の画面へ
 };
 window.addEventListener('resize', () => { if (stage.style.display === 'block') { rot = window.innerWidth > window.innerHeight ? 0 : rot; land = rot !== 0 || window.innerWidth > window.innerHeight; layout(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
