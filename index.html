@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>角度計</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;
+  font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}
+#stage{position:fixed;left:0;top:0;transform-origin:0 0;display:none}
+#cv{position:absolute;left:0;top:0}
+#top{position:absolute;left:0;right:0;top:0;height:66px;background:rgba(0,0,0,.45);
+  display:flex;align-items:center;justify-content:center;gap:22px;padding-right:70px;padding-left:10px;box-sizing:border-box}
+.val{display:flex;flex-direction:column;align-items:center;line-height:1}
+.lab{font-size:12px;opacity:.8;margin-bottom:3px}
+#vA{font-size:38px;font-weight:700}
+#vB{font-size:30px;font-weight:700;color:#7dffb0}
+#end{position:absolute;right:8px;top:9px;width:auto;flex:none;padding:10px 12px;background:#c62828;font-size:17px}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:6px;box-sizing:border-box;background:rgba(0,0,0,.35);
+  display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:6px}
+button{flex:1;border:0;border-radius:10px;background:#3a3a3a;color:#fff;font-size:18px;font-weight:700;padding:13px 0;font-family:inherit}
+button.on{background:#1e88e5}
+#toTarget{background:#2e7d32}
+#bval{flex:1.5;background:#111;font-size:19px}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;box-sizing:border-box}
+#start h1{margin:0;font-size:34px}
+#start p{margin:0;opacity:.85;line-height:1.7;font-size:16px}
+#go{flex:none;width:220px;padding:16px 0;font-size:22px;background:#1e88e5}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+
+<div id="start">
+  <h1>角度計</h1>
+  <p>カメラを測りたい対象物に向けて、<br>線を重ねて角度を測ります。<br>横向きにすると膝の角度測定用になります。</p>
+  <button id="go">はじめる</button>
+</div>
+
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="top">
+    <div class="val"><span class="lab">角度</span><span id="vA">0.0°</span></div>
+    <div class="val"><span class="lab">傾き</span><span id="vB">0.0°</span></div>
+    <button id="end">✕ 終了</button>
+  </div>
+  <div id="bottom">
+    <div class="row">
+      <button id="mMeasure">測る</button>
+      <button id="mAlign" class="on">合わせる</button>
+      <button id="freeze">静止</button>
+      <button id="toTarget" style="display:none">目標に</button>
+    </div>
+    <div class="row" id="adj">
+      <button data-d="-1">−1</button>
+      <button data-d="-0.1">−0.1</button>
+      <button id="bval">0.0°</button>
+      <button data-d="0.1">＋0.1</button>
+      <button data-d="1">＋1</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+let mode = 'align';      // 'align' | 'measure'
+let frozen = false;
+let rot = 0;             // 0, 90, -90 : 画面の回転（ユーザーから見た向き）
+let land = false;        // 横画面か
+let W = 0, H = 0, VW = 0, VH = 0;
+let alignB = 0;          // 合わせる線の「傾き」値
+let P1 = null, P2 = null;// 測る の2点
+let stream = null, wakeLock = null;
+
+/* ---------- 角度の計算 ----------
+  θ … 支点から線の向き（右=0°、反時計回り、画面上でユーザーから見た向き）
+  縦: 角度 = 180−θ（右=180, 真上=90, 左=0）／ 傾き = θ−90（右に倒すと−、左に倒すと＋）
+  横: 角度 = |θ|（左いっぱい=180, 下へ10°=170）／ 傾き = 左水平が0、上が＋、下が−   */
+const r1 = v => Math.round(v * 10) / 10;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function thetaFromB(B){ return land ? (B >= 0 ? 180 - B : -(180 + B)) : 90 + B; }
+function BFromTheta(t){
+  if (land){ if (t > 180) t -= 360; if (t <= -180) t += 360; return t >= 0 ? 180 - t : -(180 + t); }
+  return clamp(t, 0, 180) - 90;
+}
+function AFromTheta(t){
+  if (land){ if (t > 180) t -= 360; if (t <= -180) t += 360; return Math.abs(t); }
+  return 180 - clamp(t, 0, 180);
+}
+function fmt(v){ v = r1(v); if (Math.abs(v) < 0.05) v = 0; return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '°'; }
+
+function pivot(){
+  const topH = 66, botH = $('bottom').offsetHeight;
+  const free = H - topH - botH;
+  return { x: W / 2, y: topH + free * (land ? 0.5 : 0.72) };
+}
+function measureTheta(){
+  let t = Math.atan2(-(P2.y - P1.y), P2.x - P1.x) * 180 / Math.PI;
+  if (!land && t < 0) t += 180;       // 縦は線として 0〜180 で扱う
+  return t;
+}
+function currentTheta(){ return mode === 'align' ? thetaFromB(alignB) : measureTheta(); }
+
+/* ---------- 画面配置 ---------- */
+function layout(){
+  VW = window.innerWidth; VH = window.innerHeight;
+  if (VW > VH){ rot = 0; land = true; }               // 端末側で横回転している場合
+  if (rot === 0){ W = VW; H = VH; stage.style.transform = 'none'; }
+  else if (rot === 90){ W = VH; H = VW; stage.style.transform = `translate(${VW}px,0) rotate(90deg)`; }
+  else { W = VH; H = VW; stage.style.transform = `translate(0,${VH}px) rotate(-90deg)`; }
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  resetMeasure();
+  draw();
+}
+function resetMeasure(){
+  const p = pivot();
+  P1 = { x: p.x, y: p.y };
+  P2 = { x: p.x + (land ? -W * 0.3 : W * 0.3), y: p.y };
+}
+function toUser(cx, cy){
+  if (rot === 90) return { x: cy, y: VW - cx };
+  if (rot === -90) return { x: VH - cy, y: cx };
+  return { x: cx, y: cy };
+}
+
+/* ---------- 描画 ---------- */
+function circle(x, y, r, stroke, fill){
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = stroke; ctx.stroke();
+}
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  const p = pivot();
+  const dashY = mode === 'align' ? p.y : P1.y;
+  ctx.save(); ctx.setLineDash([14, 10]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath(); ctx.moveTo(0, dashY); ctx.lineTo(W, dashY); ctx.stroke(); ctx.restore();
+
+  const t = currentTheta();
+  if (mode === 'align'){
+    const a = t * Math.PI / 180, L = W + H;
+    ctx.lineWidth = 5; ctx.strokeStyle = '#00e676'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + Math.cos(a) * L, p.y - Math.sin(a) * L); ctx.stroke();
+    circle(p.x, p.y, 22, '#00e676', 'rgba(0,160,80,.45)');
+  } else {
+    ctx.lineWidth = 4; ctx.strokeStyle = '#ff2d2d';
+    ctx.beginPath(); ctx.moveTo(P1.x, P1.y); ctx.lineTo(P2.x, P2.y); ctx.stroke();
+    circle(P1.x, P1.y, 22, '#ff2d2d', 'rgba(140,0,0,.45)');
+    circle(P2.x, P2.y, 22, '#ff2d2d', 'rgba(110,0,0,.6)');
+  }
+  $('vA').textContent = fmt(AFromTheta(t));
+  $('vB').textContent = fmt(BFromTheta(t));
+  $('bval').textContent = fmt(alignB);
+}
+
+/* ---------- 操作 ---------- */
+let dragging = null;
+cv.addEventListener('pointerdown', e => {
+  const u = toUser(e.clientX, e.clientY);
+  if (mode === 'align') dragging = 'line';
+  else {
+    const d1 = Math.hypot(u.x - P1.x, u.y - P1.y), d2 = Math.hypot(u.x - P2.x, u.y - P2.y);
+    dragging = d2 <= d1 ? 'P2' : 'P1';
+  }
+  cv.setPointerCapture(e.pointerId);
+  move(u);
+});
+cv.addEventListener('pointermove', e => { if (dragging) move(toUser(e.clientX, e.clientY)); });
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => dragging = null));
+function move(u){
+  if (dragging === 'line'){
+    const p = pivot();
+    if (Math.hypot(u.x - p.x, u.y - p.y) < 8) return;
+    let t = Math.atan2(-(u.y - p.y), u.x - p.x) * 180 / Math.PI;
+    if (!land && t < 0) t = t < -90 ? 180 : 0;     // 縦は点線より下へは出さない
+    alignB = r1(BFromTheta(t));
+  } else if (dragging === 'P1'){ P1 = { x: clamp(u.x, 0, W), y: clamp(u.y, 0, H) }; }
+  else if (dragging === 'P2'){ P2 = { x: clamp(u.x, 0, W), y: clamp(u.y, 0, H) }; }
+  draw();
+}
+document.querySelectorAll('#adj [data-d]').forEach(b => b.addEventListener('click', () => {
+  const lim = land ? 180 : 90;
+  alignB = clamp(r1(alignB + parseFloat(b.dataset.d)), -lim, lim);
+  draw();
+}));
+function setMode(m){
+  mode = m;
+  $('mMeasure').classList.toggle('on', m === 'measure');
+  $('mAlign').classList.toggle('on', m === 'align');
+  $('toTarget').style.display = m === 'measure' ? '' : 'none';
+  $('adj').style.display = m === 'align' ? '' : 'none';
+  resetMeasure(); draw();
+}
+$('mMeasure').onclick = () => setMode('measure');
+$('mAlign').onclick = () => setMode('align');
+$('toTarget').onclick = () => { alignB = r1(BFromTheta(measureTheta())); setMode('align'); };
+$('freeze').onclick = () => {
+  frozen = !frozen;
+  $('freeze').classList.toggle('on', frozen);
+  if (frozen) video.pause(); else video.play();
+};
+
+/* ---------- 向きの検出（傾きセンサー） ---------- */
+let gx = 0, gy = 9.8;
+function onMotion(e){
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || frozen) return;
+  let x = g.x, y = g.y; if (isIOS){ x = -x; y = -y; }
+  gx = gx * 0.8 + x * 0.2; gy = gy * 0.8 + y * 0.2;
+  if (window.innerWidth > window.innerHeight) return;
+  let nr = rot;
+  if (Math.abs(gx) > 6 && Math.abs(gx) > Math.abs(gy) * 1.5) nr = gx > 0 ? 90 : -90;
+  else if (gy > 6 && gy > Math.abs(gx) * 1.5) nr = 0;
+  if (nr !== rot){
+    rot = nr; land = rot !== 0;
+    alignB = 0;                 // 縦=真上、横=左いっぱい(180°)から始める
+    layout();
+  }
+}
+
+/* ---------- 開始・終了 ---------- */
+$('go').onclick = async () => {
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission();
+  } catch(_){}
+  window.addEventListener('devicemotion', onMotion);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch(err){ alert('カメラを使えませんでした。カメラの許可を確認してください。'); return; }
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch(_){}
+  $('start').style.display = 'none'; video.style.display = 'block'; stage.style.display = 'block';
+  frozen = false; $('freeze').classList.remove('on');
+  setMode('align'); layout();
+};
+$('end').onclick = () => {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; try { wakeLock && wakeLock.release(); } catch(_){}
+  window.removeEventListener('devicemotion', onMotion);
+  stage.style.display = 'none'; video.style.display = 'none'; $('start').style.display = 'flex';
+};
+window.addEventListener('resize', () => { if (stage.style.display === 'block') { rot = window.innerWidth > window.innerHeight ? 0 : rot; land = rot !== 0 || window.innerWidth > window.innerHeight; layout(); } });
+</script>
+</body>
+</html>
