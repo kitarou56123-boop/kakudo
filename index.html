@@ -63,7 +63,6 @@ button.on{background:#1e88e5}
       <button id="mMeasure">測る</button>
       <button id="mAlign" class="on">合わせる</button>
       <button id="freeze">静止</button>
-      <button id="toTarget" style="display:none">目標に</button>
     </div>
     <div class="row" id="adj">
       <button data-d="-1">−1</button>
@@ -206,13 +205,14 @@ function setMode(m){
   mode = m;
   $('mMeasure').classList.toggle('on', m === 'measure');
   $('mAlign').classList.toggle('on', m === 'align');
-  $('toTarget').style.display = m === 'measure' ? '' : 'none';
   $('adj').style.display = m === 'align' ? '' : 'none';
   resetMeasure(); draw();
 }
 $('mMeasure').onclick = () => setMode('measure');
-$('mAlign').onclick = () => setMode('align');
-$('toTarget').onclick = () => { alignB = r1(BFromTheta(measureTheta())); setMode('align'); };
+$('mAlign').onclick = () => {
+  if (mode === 'measure') alignB = r1(BFromTheta(measureTheta()));   // 測った角度をそのまま線にする
+  setMode('align');
+};
 $('freeze').onclick = () => {
   frozen = !frozen;
   $('freeze').classList.toggle('on', frozen);
