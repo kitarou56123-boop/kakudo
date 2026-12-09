@@ -32,7 +32,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;
 button{flex:1;border:0;border-radius:8px;background:rgba(58,58,58,.85);color:#fff;font-size:14px;font-weight:700;padding:7px 0;font-family:inherit}
 button.on{background:#1e88e5}
 #toTarget{background:#2e7d32}
-#bval{flex:1.5;background:rgba(17,17,17,.85);font-size:14px}
+#bval{flex:1.2;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;opacity:.85;white-space:nowrap}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;box-sizing:border-box}
 #start h1{margin:0;font-size:34px}
 #start .by{position:absolute;left:0;right:0;bottom:calc(36px + env(safe-area-inset-bottom));font-size:13px;letter-spacing:.12em;opacity:.55;font-style:italic}
@@ -68,7 +68,7 @@ button.on{background:#1e88e5}
     <div class="row" id="adj">
       <button data-d="-1">−1</button>
       <button data-d="-0.1">−0.1</button>
-      <button id="bval">0.0°</button>
+      <div id="bval">微調整</div>
       <button data-d="0.1">＋0.1</button>
       <button data-d="1">＋1</button>
     </div>
@@ -170,7 +170,6 @@ function draw(){
   }
   $('vA').textContent = fmt(AFromTheta(t));
   $('vB').textContent = fmt(BFromTheta(t));
-  $('bval').textContent = fmt(alignB);
 }
 
 /* ---------- 操作 ---------- */
