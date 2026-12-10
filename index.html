@@ -238,6 +238,7 @@ $('mAlign').onclick = () => {
 $('freeze').onclick = () => {
   frozen = !frozen;
   $('freeze').classList.toggle('on', frozen);
+  $('freeze').textContent = frozen ? '再開' : '静止';
   if (frozen) video.pause(); else video.play();
 };
 
@@ -271,7 +272,7 @@ $('go').onclick = async () => {
   } catch(err){ alert('カメラを使えませんでした。カメラの許可を確認してください。'); return; }
   try { wakeLock = await navigator.wakeLock.request('screen'); } catch(_){}
   $('start').style.display = 'none'; video.style.display = 'block'; stage.style.display = 'block';
-  frozen = false; $('freeze').classList.remove('on');
+  frozen = false; $('freeze').classList.remove('on'); $('freeze').textContent = '静止';
   layout(); setMode('measure');
 };
 $('end').onclick = () => {
