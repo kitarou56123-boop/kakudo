@@ -62,7 +62,7 @@ button.on{background:#1e88e5}
     <div class="row">
       <button id="mMeasure" class="on">測る</button>
       <button id="mAlign">微調整</button>
-      <button id="freeze">静止</button>
+      <button id="freeze">映像停止</button>
     </div>
     <div class="row" id="adj">
       <button data-d="-1">−1</button>
@@ -238,7 +238,7 @@ $('mAlign').onclick = () => {
 $('freeze').onclick = () => {
   frozen = !frozen;
   $('freeze').classList.toggle('on', frozen);
-  $('freeze').textContent = frozen ? '再開' : '静止';
+  $('freeze').textContent = frozen ? '再開' : '映像停止';
   if (frozen) video.pause(); else video.play();
 };
 
@@ -272,7 +272,7 @@ $('go').onclick = async () => {
   } catch(err){ alert('カメラを使えませんでした。カメラの許可を確認してください。'); return; }
   try { wakeLock = await navigator.wakeLock.request('screen'); } catch(_){}
   $('start').style.display = 'none'; video.style.display = 'block'; stage.style.display = 'block';
-  frozen = false; $('freeze').classList.remove('on'); $('freeze').textContent = '静止';
+  frozen = false; $('freeze').classList.remove('on'); $('freeze').textContent = '映像停止';
   layout(); setMode('measure');
 };
 $('end').onclick = () => {
