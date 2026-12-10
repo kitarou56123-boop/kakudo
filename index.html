@@ -86,6 +86,7 @@ let land = false;        // 横画面か
 let W = 0, H = 0, VW = 0, VH = 0;
 let alignB = 0;          // 微調整の線の「傾き」値
 let P1 = null, P2 = null;// 測る の2点
+let AP = null;           // 微調整の線の根元（丸）
 let stream = null, wakeLock = null;
 
 /* ---------- 角度の計算 ----------
@@ -136,6 +137,7 @@ function resetMeasure(){
   const p = pivot();
   P1 = { x: p.x, y: p.y };
   P2 = { x: p.x + (land ? -W * 0.3 : W * 0.3), y: p.y };
+  AP = { x: p.x, y: p.y };
 }
 function toUser(cx, cy){
   if (rot === 90) return { x: cy, y: VW - cx };
@@ -150,7 +152,7 @@ function circle(x, y, r, stroke, fill){
 }
 function draw(){
   ctx.clearRect(0, 0, W, H);
-  const p = pivot();
+  const p = AP || pivot();
   const dashY = mode === 'align' ? p.y : P1.y;
   ctx.save(); ctx.setLineDash([14, 10]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.75)';
   ctx.beginPath(); ctx.moveTo(0, dashY); ctx.lineTo(W, dashY); ctx.stroke(); ctx.restore();
@@ -172,11 +174,18 @@ function draw(){
 }
 
 /* ---------- 操作 ---------- */
-let dragging = null;
+let dragging = null, off = { x: 0, y: 0 };
 cv.addEventListener('pointerdown', e => {
   const u = toUser(e.clientX, e.clientY);
-  if (mode === 'align') dragging = 'line';
-  else {
+  if (mode === 'align'){
+    // 丸を触ったら根元を動かす（角度は変えない）、それ以外を触ったら線の向きを変える
+    if (Math.hypot(u.x - AP.x, u.y - AP.y) < 50){
+      dragging = 'pivot'; off = { x: AP.x - u.x, y: AP.y - u.y };
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+    dragging = 'line';
+  } else {
     const d1 = Math.hypot(u.x - P1.x, u.y - P1.y), d2 = Math.hypot(u.x - P2.x, u.y - P2.y);
     dragging = d2 <= d1 ? 'P2' : 'P1';
   }
@@ -186,8 +195,10 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => { if (dragging) move(toUser(e.clientX, e.clientY)); });
 ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => dragging = null));
 function move(u){
-  if (dragging === 'line'){
-    const p = pivot();
+  if (dragging === 'pivot'){
+    AP = { x: clamp(u.x + off.x, 0, W), y: clamp(u.y + off.y, 0, H) };
+  } else if (dragging === 'line'){
+    const p = AP;
     if (Math.hypot(u.x - p.x, u.y - p.y) < 8) return;
     let t = Math.atan2(-(u.y - p.y), u.x - p.x) * 180 / Math.PI;
     if (!land && t < 0) t = t < -90 ? 180 : 0;     // 縦は点線より下へは出さない
@@ -206,11 +217,22 @@ function setMode(m){
   $('mMeasure').classList.toggle('on', m === 'measure');
   $('mAlign').classList.toggle('on', m === 'align');
   $('adj').style.display = m === 'align' ? '' : 'none';
-  resetMeasure(); draw();
+  draw();
 }
-$('mMeasure').onclick = () => setMode('measure');
+$('mMeasure').onclick = () => {
+  if (mode === 'align'){
+    // 微調整の線をそのまま赤い線にする（根元も同じ場所）
+    const a = thetaFromB(alignB) * Math.PI / 180, L = Math.min(W, H) * 0.35;
+    P1 = { x: AP.x, y: AP.y };
+    P2 = { x: clamp(AP.x + Math.cos(a) * L, 0, W), y: clamp(AP.y - Math.sin(a) * L, 0, H) };
+  }
+  setMode('measure');
+};
 $('mAlign').onclick = () => {
-  if (mode === 'measure') alignB = r1(BFromTheta(measureTheta()));   // 測った角度をそのまま線にする
+  if (mode === 'measure'){
+    alignB = r1(BFromTheta(measureTheta()));   // 測った角度をそのまま線にする
+    AP = { x: P1.x, y: P1.y };                 // 根元も測った場所のまま
+  }
   setMode('align');
 };
 $('freeze').onclick = () => {
