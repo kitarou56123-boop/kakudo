@@ -60,8 +60,8 @@ button.on{background:#1e88e5}
   </div>
   <div id="bottom">
     <div class="row">
-      <button id="mMeasure">測る</button>
-      <button id="mAlign" class="on">微調整</button>
+      <button id="mMeasure" class="on">測る</button>
+      <button id="mAlign">微調整</button>
       <button id="freeze">静止</button>
     </div>
     <div class="row" id="adj">
@@ -79,7 +79,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
-let mode = 'align';      // 'align' | 'measure'
+let mode = 'measure';     // 'align' | 'measure'
 let frozen = false;
 let rot = 0;             // 0, 90, -90 : 画面の回転（ユーザーから見た向き）
 let land = false;        // 横画面か
@@ -136,7 +136,7 @@ function layout(){
 function resetMeasure(){
   const p = pivot();
   P1 = { x: p.x, y: p.y };
-  P2 = { x: p.x + (land ? -W * 0.3 : W * 0.3), y: p.y };
+  P2 = land ? { x: p.x - W * 0.3, y: p.y } : { x: p.x, y: p.y - H * 0.3 };   // 縦は真上、横は左向きから始める
   AP = { x: p.x, y: p.y };
 }
 function toUser(cx, cy){
@@ -272,7 +272,7 @@ $('go').onclick = async () => {
   try { wakeLock = await navigator.wakeLock.request('screen'); } catch(_){}
   $('start').style.display = 'none'; video.style.display = 'block'; stage.style.display = 'block';
   frozen = false; $('freeze').classList.remove('on');
-  setMode('align'); layout();
+  layout(); setMode('measure');
 };
 $('end').onclick = () => {
   if (stream) stream.getTracks().forEach(t => t.stop());
